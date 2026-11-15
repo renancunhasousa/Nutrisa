@@ -24,7 +24,7 @@ async function request(options = {}) {
   const response = await fetch('/api/ai', {
     ...options,
     headers: { 'Content-Type': 'application/json', ...(getAiAccessToken() ? { Authorization: 'Bearer ' + getAiAccessToken() } : {}) },
-    signal: AbortSignal.timeout(100_000),
+    signal: AbortSignal.timeout(130_000),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'Não foi possível acessar o serviço de IA.');

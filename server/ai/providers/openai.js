@@ -2,7 +2,7 @@
 import { convertGeminiPayloadToOpenAi, formatOpenAiResponseToGemini } from './openAiCompatible.js';
 
 const OPENAI_ENDPOINT = 'https://api.openai.com/v1/chat/completions';
-const TIMEOUT_MS = 90_000;
+const TIMEOUT_MS = 40_000;
 
 /**
  * Executa requisição para a API da OpenAI.

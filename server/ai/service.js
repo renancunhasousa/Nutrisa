@@ -77,8 +77,13 @@ export async function generateContent({ model, payload }, { env = process.env, f
 
   const chain = buildExecutionChain(model, env);
 
+  // Após timeout de um provedor, pula os demais modelos do mesmo provedor:
+  // se um modelo está lento, os irmãos tendem a estar, e a cadeia precisa caber no tempo do cliente.
+  let skipProvider = null;
+
   for (const candidate of chain) {
     const isLast = candidate === chain.at(-1);
+    if (skipProvider === candidate.provider && !isLast) continue;
 
     let response;
     let format;
@@ -87,7 +92,10 @@ export async function generateContent({ model, payload }, { env = process.env, f
       response = dispatched.response;
       format = dispatched.format;
     } catch (error) {
-      if (RETRYABLE_STATUS_CODES.includes(error?.status) && !isLast) {
+      // Timeouts e falhas de rede não trazem `status`: também devem acionar o fallback.
+      const isNetworkOrTimeout = error?.status === undefined;
+      if (isNetworkOrTimeout && error?.name === 'TimeoutError') skipProvider = candidate.provider;
+      if ((isNetworkOrTimeout || RETRYABLE_STATUS_CODES.includes(error?.status)) && !isLast) {
         continue;
       }
       throw error;
