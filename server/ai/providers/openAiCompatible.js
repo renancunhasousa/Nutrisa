@@ -6,9 +6,14 @@
  *
  * @param {object} payload - Payload com `contents`, `systemInstruction`, `generationConfig`
  * @param {string} model - Nome do modelo (ex: 'gpt-6-luna', 'deepseek-flash')
+ * @param {{ useMaxCompletionTokens?: boolean, omitTemperature?: boolean }} options
  * @returns {object} Payload no padrão OpenAI
  */
-export function convertGeminiPayloadToOpenAi(payload, model) {
+export function convertGeminiPayloadToOpenAi(
+  payload,
+  model,
+  { useMaxCompletionTokens = false, omitTemperature = false } = {},
+) {
   const messages = [];
 
   // 1. System instruction
@@ -72,8 +77,8 @@ export function convertGeminiPayloadToOpenAi(payload, model) {
   const body = {
     model,
     messages,
-    temperature: payload.generationConfig?.temperature ?? 0.2,
-    max_tokens: maxTokens,
+    ...(omitTemperature ? {} : { temperature: payload.generationConfig?.temperature ?? 0.2 }),
+    ...(useMaxCompletionTokens ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }),
   };
 
   if (isJson) {

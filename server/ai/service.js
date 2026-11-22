@@ -105,6 +105,18 @@ export async function generateContent({ model, payload }, { env = process.env, f
       if (RETRYABLE_STATUS_CODES.includes(response.status) && !isLast) {
         continue;
       }
+      // Se um provedor rejeitou o formato/parâmetros com 400, pula os demais modelos
+      // do mesmo provedor e tenta o próximo provedor da cadeia de fallback.
+      if (response.status === 400 && !isLast) {
+        skipProvider = candidate.provider;
+        continue;
+      }
+      const errorDetail = typeof response.text === 'function'
+        ? await response.text().catch(() => '')
+        : '';
+      if (errorDetail) {
+        console.error(`[AI:${candidate.provider}:${candidate.model}] HTTP ${response.status}: ${errorDetail.slice(0, 500)}`);
+      }
       throw Object.assign(
         new Error(`O provedor de IA retornou erro ${response.status}. Tente novamente mais tarde.`),
         { status: response.status },

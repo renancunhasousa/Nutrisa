@@ -10,6 +10,35 @@ const PING_PAYLOAD = {
   generationConfig: { maxOutputTokens: 5, temperature: 0.1 },
 };
 
+async function pingSingleOpenAiCompatible({ configured, model, callFn }) {
+  if (!configured) return { configured: false, online: false };
+  const start = Date.now();
+  try {
+    const res = await callFn();
+    const latencyMs = Date.now() - start;
+    if (res.ok) {
+      return { configured: true, online: true, latencyMs, status: res.status, model };
+    }
+    const body = typeof res.json === 'function' ? await res.json().catch(() => ({})) : {};
+    return {
+      configured: true,
+      online: false,
+      latencyMs,
+      status: res.status,
+      model,
+      error: body?.error?.message || `HTTP ${res.status}`,
+    };
+  } catch (err) {
+    return {
+      configured: true,
+      online: false,
+      latencyMs: Date.now() - start,
+      model,
+      error: err.message,
+    };
+  }
+}
+
 /**
  * Dispara teste de conexão ao vivo para todos os provedores em paralelo.
  *
@@ -62,56 +91,18 @@ export async function pingAllProviders({ env = process.env, fetchImpl = fetch } 
     })(),
 
     // 2. OpenAI
-    (async () => {
-      if (!hasOpenAi) return { configured: false, online: false };
-      const start = Date.now();
-      try {
-        const res = await callOpenAiApi('gpt-6-luna', PING_PAYLOAD, { env, fetchImpl });
-        const latencyMs = Date.now() - start;
-        return {
-          configured: true,
-          online: res.ok,
-          latencyMs,
-          status: res.status,
-          model: 'gpt-6-luna',
-          ...(res.ok ? {} : { error: `HTTP ${res.status}` }),
-        };
-      } catch (err) {
-        return {
-          configured: true,
-          online: false,
-          latencyMs: Date.now() - start,
-          model: 'gpt-6-luna',
-          error: err.message,
-        };
-      }
-    })(),
+    pingSingleOpenAiCompatible({
+      configured: hasOpenAi,
+      model: 'gpt-6-luna',
+      callFn: () => callOpenAiApi('gpt-6-luna', PING_PAYLOAD, { env, fetchImpl }),
+    }),
 
     // 3. DeepSeek
-    (async () => {
-      if (!hasDeepSeek) return { configured: false, online: false };
-      const start = Date.now();
-      try {
-        const res = await callDeepSeekApi('deepseek-flash', PING_PAYLOAD, { env, fetchImpl });
-        const latencyMs = Date.now() - start;
-        return {
-          configured: true,
-          online: res.ok,
-          latencyMs,
-          status: res.status,
-          model: 'deepseek-flash',
-          ...(res.ok ? {} : { error: `HTTP ${res.status}` }),
-        };
-      } catch (err) {
-        return {
-          configured: true,
-          online: false,
-          latencyMs: Date.now() - start,
-          model: 'deepseek-flash',
-          error: err.message,
-        };
-      }
-    })(),
+    pingSingleOpenAiCompatible({
+      configured: hasDeepSeek,
+      model: 'deepseek-flash',
+      callFn: () => callDeepSeekApi('deepseek-flash', PING_PAYLOAD, { env, fetchImpl }),
+    }),
   ]);
 
   return {

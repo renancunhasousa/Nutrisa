@@ -18,7 +18,12 @@ export async function callOpenAiApi(model = 'gpt-6-luna', payload, { env = proce
     throw Object.assign(new Error('Configure OPENAI_API_KEY no servidor.'), { status: 503 });
   }
 
-  const requestBody = convertGeminiPayloadToOpenAi(payload, model);
+  // Modelos modernos/reasoning da OpenAI (ex: gpt-6-luna, gpt-5, série o) exigem
+  // max_completion_tokens no lugar de max_tokens e rejeitam temperature != 1.
+  const requestBody = convertGeminiPayloadToOpenAi(payload, model, {
+    useMaxCompletionTokens: true,
+    omitTemperature: /^(gpt-[56]|o\d)/i.test(model),
+  });
 
   return fetchImpl(OPENAI_ENDPOINT, {
     method: 'POST',
