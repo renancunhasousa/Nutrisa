@@ -7,7 +7,7 @@ import { WHATSAPP_SEND_WEBHOOK_URL } from '../../../config/env.js';
  * Pode ser configurado via variável de ambiente ou perfil da clínica.
  */
 export const DEFAULT_QRCODE_WEBHOOK_URL =
-  'https://n8n.srv1277139.hstgr.cloud/webhook/nutrisa-whatsapp-qrcode';
+  'https://n8n.rvps.cloud/webhook/nutrisa-whatsapp-qrcode';
 
 /**
  * Consulta o status da conexão do WhatsApp da clínica ativa.

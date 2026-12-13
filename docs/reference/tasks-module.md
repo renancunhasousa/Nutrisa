@@ -135,6 +135,10 @@ Para garantir segurança contra perda de dados ou troca de navegador/dispositivo
 
 ## 8. Filtros de Exclusão para Tarefas Automáticas de Exame (n8n)
 
+> [!NOTE]
+> **Status da automação no n8n (Workflow `🍏 [Nutrisa] Monitoramento e Atendimento WhatsApp`):**
+> A criação automática de tarefas de exame via WhatsApp foi **temporariamente pausada** a pedido da usuária. No fluxo, a conexão de saída de exame foi desacoplada e os nós (`Já tem tarefa de exame pendente?`, `Não tem pendência aberta?`, `Criar Tarefa de Exame`, `Notificar Exame no ntfy`) foram colocados em estado desabilitado (`disabled: true`), mantendo o restante do fluxo (logs de conversas e triagem de dúvidas clínicas) 100% operacional.
+
 Para evitar a criação indevida de tarefas clínicas de "Avaliar Exames" quando documentos são enviados por colaboradores, parceiros ou contabilidade:
 - **Contatos Excluídos de Tarefas:**
   - **Ernesto Mazzante (Contador):** `5519997507104`
