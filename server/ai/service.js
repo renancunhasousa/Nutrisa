@@ -1,5 +1,5 @@
 // Coordenação: valida a entrada, tenta o modelo preferido e executa fallback
-// inteligente entre provedores: 1º Gemini ➔ 2º OpenAI (GPT-4o-mini) ➔ 3º DeepSeek (Flash).
+// inteligente entre provedores: 1º Gemini ➔ 2º OpenAI (GPT-6 Luna) ➔ 3º DeepSeek (Flash).
 import { getModels, getAllowedModels, getProviderForModel } from './models.js';
 import { validateAiRequest } from './validation.js';
 import { callGeminiApi } from './providers/gemini.js';
@@ -12,7 +12,7 @@ const RETRYABLE_STATUS_CODES = [404, 429, 500, 502, 503, 504];
 
 /**
  * Monta a cadeia de candidatos para execução com fallback.
- * Ordem padrão: Gemini titular + alternativas ➔ OpenAI (gpt-4o-mini) ➔ DeepSeek (deepseek-flash).
+ * Ordem padrão: Gemini titular + alternativas ➔ OpenAI (gpt-6-luna) ➔ DeepSeek (deepseek-flash).
  *
  * @param {string} requestedModel
  * @param {object} env
@@ -25,20 +25,20 @@ function buildExecutionChain(requestedModel, env = process.env) {
   const chain = [];
 
   if (primaryProvider === 'openai') {
-    chain.push({ provider: 'openai', model: requestedModel || 'gpt-4o-mini' });
+    chain.push({ provider: 'openai', model: requestedModel || 'gpt-6-luna' });
     if (env.DEEPSEEK_API_KEY) chain.push({ provider: 'deepseek', model: 'deepseek-flash' });
     geminiModels.forEach(m => chain.push({ provider: 'gemini', model: m }));
   } else if (primaryProvider === 'deepseek') {
     chain.push({ provider: 'deepseek', model: requestedModel || 'deepseek-flash' });
-    if (env.OPENAI_API_KEY) chain.push({ provider: 'openai', model: 'gpt-4o-mini' });
+    if (env.OPENAI_API_KEY) chain.push({ provider: 'openai', model: 'gpt-6-luna' });
     geminiModels.forEach(m => chain.push({ provider: 'gemini', model: m }));
   } else {
-    // Padrão: 1º Gemini ➔ 2º OpenAI (GPT-4o-mini) ➔ 3º DeepSeek (deepseek-flash)
+    // Padrão: 1º Gemini ➔ 2º OpenAI (GPT-6 Luna) ➔ 3º DeepSeek (deepseek-flash)
     const geminiChain = [requestedModel, ...geminiModels.filter(m => m !== requestedModel)];
     geminiChain.forEach(m => chain.push({ provider: 'gemini', model: m }));
 
     if (env.OPENAI_API_KEY) {
-      chain.push({ provider: 'openai', model: 'gpt-4o-mini' });
+      chain.push({ provider: 'openai', model: 'gpt-6-luna' });
     }
     if (env.DEEPSEEK_API_KEY) {
       chain.push({ provider: 'deepseek', model: 'deepseek-flash' });
@@ -66,7 +66,7 @@ async function executeCandidate(candidate, payload, { env, fetchImpl }) {
 
 /**
  * Gera conteúdo com IA, tentando o modelo solicitado primeiro e fazendo fallback
- * ordenado entre Gemini, OpenAI (GPT-4o-mini) e DeepSeek (Flash) em caso de erro ou cota.
+ * ordenado entre Gemini, OpenAI (GPT-6 Luna) e DeepSeek (Flash) em caso de erro ou cota.
  *
  * @param {{ model: string, payload: object }} request
  * @param {{ env?: object, fetchImpl?: typeof fetch }} options
@@ -77,8 +77,13 @@ export async function generateContent({ model, payload }, { env = process.env, f
 
   const chain = buildExecutionChain(model, env);
 
+  // Após timeout de um provedor, pula os demais modelos do mesmo provedor:
+  // se um modelo está lento, os irmãos tendem a estar, e a cadeia precisa caber no tempo do cliente.
+  let skipProvider = null;
+
   for (const candidate of chain) {
     const isLast = candidate === chain.at(-1);
+    if (skipProvider === candidate.provider && !isLast) continue;
 
     let response;
     let format;
@@ -87,7 +92,10 @@ export async function generateContent({ model, payload }, { env = process.env, f
       response = dispatched.response;
       format = dispatched.format;
     } catch (error) {
-      if (RETRYABLE_STATUS_CODES.includes(error?.status) && !isLast) {
+      // Timeouts e falhas de rede não trazem `status`: também devem acionar o fallback.
+      const isNetworkOrTimeout = error?.status === undefined;
+      if (isNetworkOrTimeout && error?.name === 'TimeoutError') skipProvider = candidate.provider;
+      if ((isNetworkOrTimeout || RETRYABLE_STATUS_CODES.includes(error?.status)) && !isLast) {
         continue;
       }
       throw error;
@@ -96,6 +104,18 @@ export async function generateContent({ model, payload }, { env = process.env, f
     if (!response.ok) {
       if (RETRYABLE_STATUS_CODES.includes(response.status) && !isLast) {
         continue;
+      }
+      // Se um provedor rejeitou o formato/parâmetros com 400, pula os demais modelos
+      // do mesmo provedor e tenta o próximo provedor da cadeia de fallback.
+      if (response.status === 400 && !isLast) {
+        skipProvider = candidate.provider;
+        continue;
+      }
+      const errorDetail = typeof response.text === 'function'
+        ? await response.text().catch(() => '')
+        : '';
+      if (errorDetail) {
+        console.error(`[AI:${candidate.provider}:${candidate.model}] HTTP ${response.status}: ${errorDetail.slice(0, 500)}`);
       }
       throw Object.assign(
         new Error(`O provedor de IA retornou erro ${response.status}. Tente novamente mais tarde.`),

@@ -66,7 +66,7 @@ test('production API fails closed without access configuration and rejects bad t
   }
 });
 
-test('AI falls back from Gemini to OpenAI (gpt-4o-mini) when Gemini quota is exhausted', async () => {
+test('AI falls back from Gemini to OpenAI (gpt-6-luna) when Gemini quota is exhausted', async () => {
   const urls = [];
   const output = await generateContent(
     { model: DEFAULT_MODELS[0], payload: { contents: [{ parts: [{ text: 'test fallback' }] }] } },
@@ -84,14 +84,17 @@ test('AI falls back from Gemini to OpenAI (gpt-4o-mini) when Gemini quota is exh
         if (url.includes('api.openai.com')) {
           assert.equal(options.headers.Authorization, 'Bearer openai-key');
           const body = JSON.parse(options.body);
-          assert.equal(body.model, 'gpt-4o-mini');
+          assert.equal(body.model, 'gpt-6-luna');
+          assert.equal(body.max_tokens, undefined);
+          assert.equal(typeof body.max_completion_tokens, 'number');
+          assert.equal(body.temperature, undefined);
           return json({ choices: [{ message: { content: 'resposta gpt' }, finish_reason: 'stop' }] });
         }
         assert.fail(`URL inesperada: ${url}`);
       },
     }
   );
-  assert.equal(output.usedModel, 'gpt-4o-mini');
+  assert.equal(output.usedModel, 'gpt-6-luna');
   assert.equal(output.result.candidates[0].content.parts[0].text, 'resposta gpt');
   assert.equal(urls.length, 2);
 });
@@ -119,6 +122,9 @@ test('AI falls back from OpenAI to DeepSeek (deepseek-flash) when OpenAI also fa
           assert.equal(options.headers.Authorization, 'Bearer deepseek-key');
           const body = JSON.parse(options.body);
           assert.equal(body.model, 'deepseek-flash');
+          assert.equal(typeof body.max_tokens, 'number');
+          assert.equal(body.max_completion_tokens, undefined);
+          assert.equal(body.temperature, 0.2);
           return json({ choices: [{ message: { content: 'resposta deepseek' }, finish_reason: 'stop' }] });
         }
         assert.fail(`URL inesperada: ${url}`);
@@ -149,6 +155,37 @@ test('pingAllProviders executes live ping across all 3 providers in parallel', a
   assert.equal(results.results.gemini.online, true);
   assert.equal(results.results.openai.online, true);
   assert.equal(results.results.deepseek.online, true);
+});
+
+test('AI falls back to next provider when a provider returns HTTP 400', async () => {
+  const urls = [];
+  const output = await generateContent(
+    { model: DEFAULT_MODELS[0], payload: { contents: [{ parts: [{ text: 'test 400 fallback' }] }] } },
+    {
+      env: {
+        GEMINI_MODELS: `${DEFAULT_MODELS[0]},${DEFAULT_MODELS[1]}`,
+        GEMINI_API_KEY: 'gemini-key',
+        OPENAI_API_KEY: 'openai-key',
+        DEEPSEEK_API_KEY: 'deepseek-key',
+      },
+      fetchImpl: async (url) => {
+        urls.push(url);
+        if (url.includes('googleapis.com')) {
+          return { ok: false, status: 429 };
+        }
+        if (url.includes('api.openai.com')) {
+          return { ok: false, status: 400 };
+        }
+        if (url.includes('api.deepseek.com')) {
+          return json({ choices: [{ message: { content: 'ok via deepseek' }, finish_reason: 'stop' }] });
+        }
+        assert.fail(`URL inesperada: ${url}`);
+      },
+    },
+  );
+  assert.equal(output.usedModel, 'deepseek-flash');
+  assert.equal(output.result.candidates[0].content.parts[0].text, 'ok via deepseek');
+  assert.equal(urls.length, 4);
 });
 
 

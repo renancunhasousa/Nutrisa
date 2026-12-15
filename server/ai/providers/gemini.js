@@ -5,7 +5,7 @@
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/';
 const MAX_OUTPUT_TOKENS = 16384;
 const DEFAULT_OUTPUT_TOKENS = 8192;
-const TIMEOUT_MS = 90_000;
+const TIMEOUT_MS = 40_000;
 
 /**
  * Faz uma chamada à API Gemini para um modelo específico.

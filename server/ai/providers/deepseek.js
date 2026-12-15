@@ -2,7 +2,7 @@
 import { convertGeminiPayloadToOpenAi, formatOpenAiResponseToGemini } from './openAiCompatible.js';
 
 const DEEPSEEK_ENDPOINT = 'https://api.deepseek.com/chat/completions';
-const TIMEOUT_MS = 90_000;
+const TIMEOUT_MS = 40_000;
 
 /**
  * Executa requisição para a API da DeepSeek.
